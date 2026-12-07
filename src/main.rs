@@ -1,20 +1,19 @@
-//! SigmaOS-etc-group — CLI over the persistent group store.
+//! SigmaOS-etc-group CLI — /etc/group management.
 //!
-//! Commands:
-//!   group add <id> <name> [kind] [detail]
-//!   group list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   grp list                      List groups
+//!   grp get <name>                Show one group
+//!   grp add <name> [gid] [member...]   Add group (gid 0/omitted = auto)
+//!   grp del <name>                Remove group
+//!   grp member add <group> <user>     Add member (gpasswd -a)
+//!   grp member del <group> <user>     Remove member (gpasswd -d)
+//!   grp gid <group> <gid>         Change GID (groupmod -g)
+//!   grp rename <old> <new>        Rename group (groupmod -n)
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_ETC_GROUP_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/etc-group.db`.
+//! File: /etc/group or $SIGMAOS_GROUP. Writes need appropriate privileges.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use etc_group::{EtcGroup, Event, Group};
+use etc_group::{valid_group_name, GroupStore};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-etc-group: {msg}");
@@ -23,142 +22,151 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-etc-group [--store PATH] <command>\n\
+        "usage: sigmaos-etc-group <command>\n\
          \n\
          commands:\n\
-         \x20 group add <id> <name> [kind] [detail]\n\
-         \x20 group list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
+         \x20 list\n\
+         \x20 get <name>\n\
+         \x20 add <name> [gid] [member...]\n\
+         \x20 del <name>\n\
+         \x20 member add <group> <user>\n\
+         \x20 member del <group> <user>\n\
+         \x20 gid <group> <gid>\n\
+         \x20 rename <old> <new>"
     );
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_ETC_GROUP_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/etc-group.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/etc-group.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("etc-group.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+fn store() -> GroupStore {
+    GroupStore::system()
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match EtcGroup::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "group" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_group(Group {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    let store = store();
+    match args[0].as_str() {
+        "list" => match store.load() {
+            Ok(groups) => {
+                for g in &groups {
+                    println!("{}:x:{}:{}", g.name, g.gid, g.members.join(","));
                 }
+                ExitCode::SUCCESS
             }
-            Some("list") => {
-                for it in store.groups() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
-            }
-            _ => usage(),
+            Err(e) => fail(e),
         },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
+        "get" => {
+            let Some(name) = args.get(1) else {
+                return fail("usage: get <name>");
+            };
+            match store.load() {
+                Ok(groups) => match groups.iter().find(|g| g.name == *name) {
+                    Some(g) => {
+                        println!("{}:x:{}:{}", g.name, g.gid, g.members.join(","));
+                        ExitCode::SUCCESS
+                    }
+                    None => fail(format!("group {name:?} not found")),
+                },
+                Err(e) => fail(e),
+            }
+        }
+        "add" => {
+            let Some(name) = args.get(1) else {
+                return fail("usage: add <name> [gid] [member...]");
+            };
+            // Optional numeric gid in position 2; rest are members.
+            let (gid, members) = match args.get(2) {
+                Some(g) if g.chars().all(|c| c.is_ascii_digit()) => {
+                    let gid: u32 = match g.parse() {
                         Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+                        Err(_) => return fail(format!("invalid gid {g:?}")),
+                    };
+                    (gid, &args[3..])
                 }
-            }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
+                _ => (0, &args[2..]),
+            };
+            match store.add(
+                name,
+                gid,
+                &members.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            ) {
+                Ok(g) => {
+                    println!("group {name} added (gid {g})");
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(e),
             }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("groups: {}", store.group_count());
-            println!("events: {}", store.event_count());
+        }
+        "del" => {
+            let Some(name) = args.get(1) else {
+                return fail("usage: del <name>");
+            };
+            match store.remove(name) {
+                Ok(()) => {
+                    println!("group {name} removed");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
+        }
+        "member" => {
+            let (Some(op), Some(group), Some(user)) = (args.get(1), args.get(2), args.get(3))
+            else {
+                return fail("usage: member add|del <group> <user>");
+            };
+            let res = match op.as_str() {
+                "add" => store.add_member(group, user),
+                "del" | "remove" => store.remove_member(group, user),
+                _ => return fail("member op must be add or del"),
+            };
+            match res {
+                Ok(()) => {
+                    println!(
+                        "{user} {} member of {group}",
+                        if op == "add" {
+                            "added to"
+                        } else {
+                            "removed from"
+                        }
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
+        }
+        "gid" => {
+            let (Some(group), Some(g)) = (args.get(1), args.get(2)) else {
+                return fail("usage: gid <group> <gid>");
+            };
+            let gid: u32 = match g.parse() {
+                Ok(v) => v,
+                Err(_) => return fail(format!("invalid gid {g:?}")),
+            };
+            match store.set_gid(group, gid) {
+                Ok(()) => {
+                    println!("{group} gid set to {gid}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
+        }
+        "rename" => {
+            let (Some(old), Some(new)) = (args.get(1), args.get(2)) else {
+                return fail("usage: rename <old> <new>");
+            };
+            if !valid_group_name(new) {
+                return fail(format!("invalid group name {new:?}"));
+            }
+            match store.rename(old, new) {
+                Ok(()) => {
+                    println!("{old} renamed to {new}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
