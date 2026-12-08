@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-etc-group CLI — /etc/group management.
 //!
 //!   grp list                      List groups
