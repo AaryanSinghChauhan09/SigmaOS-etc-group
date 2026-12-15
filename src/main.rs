@@ -21,9 +21,7 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-etc-group <command>\n\
+const USAGE: &str = "usage: sigmaos-etc-group <command>\n\
          \n\
          commands:\n\
          \x20 list\n\
@@ -33,9 +31,16 @@ fn usage() -> ! {
          \x20 member add <group> <user>\n\
          \x20 member del <group> <user>\n\
          \x20 gid <group> <gid>\n\
-         \x20 rename <old> <new>"
-    );
+         \x20 rename <old> <new>";
+
+fn usage() -> ! {
+    eprintln!("{USAGE}");
     std::process::exit(2);
+}
+
+fn help() -> ! {
+    println!("{USAGE}");
+    std::process::exit(0);
 }
 
 fn store() -> GroupStore {
@@ -45,7 +50,7 @@ fn store() -> GroupStore {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
-        usage();
+        help();
     }
     let store = store();
     match args[0].as_str() {
