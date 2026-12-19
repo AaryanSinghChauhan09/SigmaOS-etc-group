@@ -1,6 +1,6 @@
 ---
 name: sigmaos-etc-group-maintenance
-description: Maintain SigmaOS-etc-group (system): etc group
+description: "Maintain SigmaOS-etc-group (system): etc group"
 ---
 
 # SigmaOS-etc-group Maintenance & Parity Skill
