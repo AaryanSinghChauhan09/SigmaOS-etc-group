@@ -7,7 +7,7 @@ description = "/etc/group management (groupadd/groupmod/gpasswd)"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-etc-group"]
 depends_on = []
 
 [maturity]
