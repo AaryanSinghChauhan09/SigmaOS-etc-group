@@ -1,6 +1,6 @@
 # SigmaOS-etc-group
 
-- **Description:** etc group
+- **Description:** SigmaOS-etc-group — User Management component for SigmaOS.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~492 non-empty LOC
 - **Tests:** `tests/` present
