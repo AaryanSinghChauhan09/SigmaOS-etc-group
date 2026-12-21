@@ -3,7 +3,7 @@ name = "SigmaOS-etc-group"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "SigmaOS-etc-group — User Management component for SigmaOS."
+description = "/etc/group management (groupadd/groupmod/gpasswd)"
 upstream = []
 
 [contract]
