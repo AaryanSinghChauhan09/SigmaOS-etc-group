@@ -4,7 +4,7 @@ etc group
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-etc-group`
 - **Maturity:** Implemented
 - **Language:** rust
 
