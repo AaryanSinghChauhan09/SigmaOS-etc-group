@@ -1,6 +1,6 @@
 # SigmaOS-etc-group
 
-- **Description:** SigmaOS-etc-group — User Management component for SigmaOS.
+- **Description:** /etc/group management (groupadd/groupmod/gpasswd)
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~492 non-empty LOC
 - **Tests:** `tests/` present

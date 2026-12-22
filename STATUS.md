@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** etc group
+- **Description:** /etc/group management (groupadd/groupmod/gpasswd)
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-etc-group` · Version `0.1.0` · Kind `user_management` · Category `User Management`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
